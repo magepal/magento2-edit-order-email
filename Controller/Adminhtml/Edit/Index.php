@@ -15,10 +15,13 @@ use Magento\Customer\Api\AccountManagementInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
+use Magento\Framework\Escaper;
+use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Validator\EmailAddress;
-use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Api\OrderCustomerManagementInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
+use MagePal\EditOrderEmail\Helper\Data;
+use Psr\Log\LoggerInterface;
 
 class Index extends Action
 {
@@ -58,6 +61,21 @@ class Index extends Action
     private $authSession;
 
     /**
+     * @var LoggerInterface
+     */
+    private $_logger;
+
+    /**
+     * @var Escaper
+     */
+    private  $escaper;
+
+    /**
+     * @var Data
+     */
+    private $helperData;
+
+    /**
      * Index constructor.
      * @param Context $context
      * @param OrderRepositoryInterface $orderRepository
@@ -76,7 +94,10 @@ class Index extends Action
         JsonFactory $resultJsonFactory,
         CustomerRepositoryInterface $customerRepository,
         EmailAddress $emailAddressValidator,
-        Session $authSession
+        Session $authSession,
+        LoggerInterface $logger,
+        Escaper $escaper,
+        Data $helperData
     ) {
         parent::__construct($context);
 
@@ -87,6 +108,9 @@ class Index extends Action
         $this->customerRepository = $customerRepository;
         $this->emailAddressValidator = $emailAddressValidator;
         $this->authSession = $authSession;
+        $this->_logger = $logger;
+        $this->escaper = $escaper;
+        $this->helperData = $helperData;
     }
 
     /**
@@ -97,17 +121,19 @@ class Index extends Action
     public function execute()
     {
         $request = $this->getRequest();
-        $orderId = $request->getPost('order_id');
-        $emailAddress = trim($request->getPost('email'));
-        $oldEmailAddress = $request->getPost('old_email');
+
+        $orderId = (int)$request->getPost('order_id');
+        $emailAddress = trim((string)$request->getPost('email'));
+        $oldEmailAddress = trim((string)$request->getPost('old_email'));
         $updateCustomerEmailRecord = $request->getPost('update_customer_email');
+        $protectedCode = trim((string)$request->getPost('order_protected_code'));
         $resultJson = $this->resultJsonFactory->create();
 
-        if (!isset($orderId)) {
+        if (!$orderId) {
             return $resultJson->setData(
                 [
                     'error' => true,
-                    'message' => __('Invalid order id.'),
+                    'message' => $this->escaper->escapeHtml(__('Invalid order id.')),
                     'email' => '',
                     'ajaxExpired' => false
                 ]
@@ -126,17 +152,21 @@ class Index extends Action
         }
 
         try {
-            /** @var  $order OrderInterface */
             $order = $this->orderRepository->get($orderId);
-            if ($order->getEntityId() && $order->getCustomerEmail() == $oldEmailAddress) {
+
+            if ($this->helperData->getOrderProtectedCode($order) !== $protectedCode) {
+                throw new LocalizedException(__('Something went wrong. Please refresh the page and try again.'));
+            }
+
+            if ($order->getEntityId() && $order->getCustomerEmail() === $oldEmailAddress) {
                 $comment = sprintf(
                     __("Order email address change from %s to %s by %s"),
-                    $oldEmailAddress,
+                    $order->getCustomerEmail(),
                     $emailAddress,
                     $this->authSession->getUser()->getUserName()
                 );
 
-                $order->addStatusHistoryComment($comment);
+                $order->addStatusHistoryComment($this->escaper->escapeHtml($comment));
                 $order->setCustomerEmail($emailAddress);
                 $this->orderRepository->save($order);
 
@@ -147,7 +177,7 @@ class Index extends Action
             }
 
             //if update customer email
-            if ($updateCustomerEmailRecord == 1
+            if ($updateCustomerEmailRecord === 1
                 && $order->getCustomerId()
                 && $this->accountManagement->isEmailAvailable($emailAddress)
             ) {
@@ -167,10 +197,11 @@ class Index extends Action
                 ]
             );
         } catch (Exception $e) {
+            $this->_logger->critical($e);
             return $resultJson->setData(
                 [
                     'error' => true,
-                    'message' => $e->getMessage(),
+                    'message' => __('An error occurred while changing the email address. Please refresh the page and try again.'),
                     'email' => '',
                     'ajaxExpired' => false
                 ]

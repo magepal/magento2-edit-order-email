@@ -5,27 +5,32 @@
  * https://www.magepal.com | support@magepal.com
  */
 
-/** @var $block MagePal\EditOrderEmail\Block\Adminhtml\Email\Edit */
+/** @var MagePal\EditOrderEmail\Block\Adminhtml\Email\Edit $block
+ *  @var Magento\Framework\Escaper $escaper
+ * @var  MagePal\EditOrderEmail\Helper\Data $helperdata
+ */
 ?>
 <div id="mp_edit_order_email" style="display: none">
     <form class="form change-order-email"
           novalidate
-          action="<?= $block->escapeUrl($block->getAdminPostUrl()) ?>"
+          action="<?= $escaper->escapeUrl($block->getAdminPostUrl()) ?>"
           method="post"
           data-mage-init='{"validation": {"errorClass": "mage-error"}}' >
         <div class="wrapper">
-            <p><?php echo __('Please enter the new email address') ?></p>
-            <input type="hidden" name="order_id" value="<?php echo $block->getOrderId() ?>" />
-            <input type="hidden" name="old_email" value="<?php echo $block->getEmailAddress() ?>" />
+            <p><?= __('Please enter the new email address') ?></p>
+            <?= $block->getBlockHtml('formkey') ?>
+            <input type="hidden" name="order_id" value="<?= $escaper->escapeHtmlAttr($block->getOrderId()) ?>" />
+            <input type="hidden" name="old_email" value="<?= $escaper->escapeHtmlAttr($block->getEmailAddress()) ?>" />
+            <input type="hidden" name="order_protected_code" value="<?= $escaper->escapeHtmlAttr($block->getOrderProtectedCode()) ?>" />
             <input name="email" type="email" class="admin__control-text  data-grid-search-control"
-                   placeholder="<?= $block->escapeHtml(__('Enter email address')) ?>"
+                   placeholder="<?= $escaper->escapeHtml(__('Enter email address')) ?>"
                    data-validate="{required:true, 'validate-email':true}"
                    value="" />
 
             <?php if ($block->hasCustomerId()) : ?>
             <div class="checkbox">
-                <input type="checkbox" class="checkbox" id="update_customer_email" name="update_customer_email" value="1" <?= $block->getAutocheckEmail() == 1 ? 'checked' : '' ?>>
-                <label for="update_customer_email"><?php echo __('Update Customer Record') ?></label>
+                <input type="checkbox" class="checkbox" id="update_customer_email" name="update_customer_email" value="1" <?= $block->getAutocheckEmail() === 1 ? 'checked' : '' ?>>
+                <label for="update_customer_email"><?= $escaper->escapeHtml(__('Update Customer Record')) ?></label>
             </div>
             <?php endif; ?>
 
@@ -34,8 +39,8 @@
             </div>
 
             <div class="actions">
-                <button class="action change-email primary" title="<?= $block->escapeHtmlAttr(__('Change Email')) ?>" type="button">
-                    <span><?= $block->escapeHtml(__('Change Email')) ?></span>
+                <button class="action change-email primary" title="<?= $escaper->escapeHtmlAttr(__('Change Email')) ?>" type="button">
+                    <span><?= $escaper->escapeHtml(__('Change Email')) ?></span>
                 </button>
             </div>
         </div>
@@ -46,8 +51,8 @@
     {
         "*": {
             "magePalEditOrderEmail": {
-                "postUrl":"<?php echo $block->getAdminPostUrl() ?>",
-                "buttonLabel":"<?php echo __('edit') ?>"
+                "postUrl":"<?= $escaper->escapeUrl($block->getAdminPostUrl()) ?>",
+                "buttonLabel":"<?= $escaper->escapeJs(__('edit')) ?>"
             }
         }
     }

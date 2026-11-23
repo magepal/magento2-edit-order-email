@@ -18,8 +18,8 @@ define([
     var mpEditOrderEmailPopup = function () {
         if (!emailModal) {
             emailModal = $('#mp_edit_order_email').modal({
-                title: 'Edit Email',
-                content: 'Warning content',
+                title: $t('Edit Email'),
+                content: $t('Warning content'),
                 buttons: []
             });
         }
@@ -28,8 +28,6 @@ define([
     };
 
     var mpSaveNewEmailFormPost = function ( postUrl ) {
-
-
         if ($form.valid()) {
             var url = $form.attr('action');
             var postData = $form.serializeArray();
@@ -60,23 +58,22 @@ define([
                                 window.location.href = data.ajaxRedirect;
                             }
 
-                            $(".mage-error").html(data.message);
+                            $(".mage-error").text(data.message);
                         } else {
-                            $(".mage-error").html($t('Unknown Error'));
+                            $(".mage-error").text($t('Something went wrong. Please refresh the page and try again.'));
                         }
 
                         return false;
                     }
                 });
             } catch (e) {
-                $(".mage-error").html(e.message);
+                $(".mage-error").text(e.message);
             }
         } else {
             $("div.menu-wrapper._fixed").removeAttr("style");
         }
 
         return false;
-
     };
 
     return function (config) {
@@ -96,7 +93,7 @@ define([
                 mpSaveNewEmailFormPost(config.postUrl);
             }
 
-            return event.keyCode != 13;
+            return event.keyCode !== 13;
         });
 
         $form.submit(function (event) {

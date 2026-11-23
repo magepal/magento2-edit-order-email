@@ -9,7 +9,6 @@ namespace MagePal\EditOrderEmail\Block\Adminhtml\Email;
 
 use Magento\Backend\Block\Template;
 use Magento\Backend\Block\Template\Context;
-use Magento\Framework\AuthorizationInterface;
 use Magento\Framework\Registry;
 use Magento\Sales\Api\Data\OrderInterface;
 use MagePal\EditOrderEmail\Helper\Data;
@@ -35,31 +34,20 @@ class Edit extends Template
     protected $_helper;
 
     /**
-     * @var Context $context
-     * @var Registry $coreRegistry
-     * @var AuthorizationInterface
-     * @var Data $helper
-     */
-    protected $authorization;
-
-    /**
      * Edit constructor.
      * @param Context $context
      * @param Registry $coreRegistry
-     * @param AuthorizationInterface $authorization
      * @param Data $helper
      * @param array $data
      */
     public function __construct(
         Context $context,
         Registry $coreRegistry,
-        AuthorizationInterface $authorization,
         Data $helper,
         array $data = []
     ) {
         parent::__construct($context, $data);
         $this->coreRegistry = $coreRegistry;
-        $this->authorization = $authorization;
         $this->_helper = $helper;
     }
 
@@ -111,11 +99,15 @@ class Edit extends Template
     public function hasCustomerId()
     {
         /** @var OrderInterface $order */
-        if ($order = $this->getOrder()) {
-            return $order->getCustomerId() ? true : false;
-        }
+        return ($order = $this->getOrder()) && (bool)$order->getCustomerId();
 
-        return false;
+    }
+
+    /**
+     * @return string
+     */
+    public function getOrderProtectedCode() {
+        return $this->_helper->getOrderProtectedCode($this->getOrder());
     }
 
     /**

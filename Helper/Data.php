@@ -24,4 +24,14 @@ class Data extends AbstractHelper
             ScopeInterface::SCOPE_STORE
         );
     }
+
+
+    /**
+     * @param $order
+     * @return string
+     */
+    public function getOrderProtectedCode($order)
+    {
+        return md5($order->getId() . $order->getCreatedAt() . $order->getProtectedCode());
+    }
 }
