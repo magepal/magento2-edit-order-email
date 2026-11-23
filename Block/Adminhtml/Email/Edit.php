@@ -119,6 +119,10 @@ class Edit extends Template
             return '';
         }
 
+        if (!$this->_helper->isSetFlag('general/enabled')) {
+            return '';
+        }
+
         return parent::_toHtml();
     }
 }

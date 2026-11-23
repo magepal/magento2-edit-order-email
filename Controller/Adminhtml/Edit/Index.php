@@ -11,12 +11,14 @@ use Exception;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Backend\Model\Auth\Session;
-use Magento\Customer\Api\AccountManagementInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface;
 use Magento\Framework\Controller\Result\Json;
 use Magento\Framework\Controller\Result\JsonFactory;
 use Magento\Framework\Escaper;
 use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Exception\NoSuchEntityException;
+use Magento\Framework\Mail\Template\TransportBuilder;
+use Magento\Framework\Translate\Inline\StateInterface;
 use Magento\Framework\Validator\EmailAddress;
 use Magento\Sales\Api\OrderCustomerManagementInterface;
 use Magento\Sales\Api\OrderRepositoryInterface;
@@ -31,11 +33,6 @@ class Index extends Action
      * @var OrderRepositoryInterface
      */
     protected $orderRepository;
-
-    /**
-     * @var AccountManagementInterface
-     */
-    protected $accountManagement;
 
     /**
      * @var OrderCustomerManagementInterface
@@ -76,10 +73,19 @@ class Index extends Action
     private $helperData;
 
     /**
+     * @var TransportBuilder
+     */
+    private $transportBuilder;
+
+    /**
+     * @var StateInterface
+     */
+    private $inlineTranslation;
+
+    /**
      * Index constructor.
      * @param Context $context
      * @param OrderRepositoryInterface $orderRepository
-     * @param AccountManagementInterface $accountManagement
      * @param OrderCustomerManagementInterface $orderCustomerService
      * @param JsonFactory $resultJsonFactory
      * @param CustomerRepositoryInterface $customerRepository
@@ -89,7 +95,6 @@ class Index extends Action
     public function __construct(
         Context $context,
         OrderRepositoryInterface $orderRepository,
-        AccountManagementInterface $accountManagement,
         OrderCustomerManagementInterface $orderCustomerService,
         JsonFactory $resultJsonFactory,
         CustomerRepositoryInterface $customerRepository,
@@ -97,20 +102,23 @@ class Index extends Action
         Session $authSession,
         LoggerInterface $logger,
         Escaper $escaper,
-        Data $helperData
+        Data $helperData,
+        TransportBuilder $transportBuilder,
+        StateInterface $inlineTranslation
     ) {
         parent::__construct($context);
 
         $this->orderRepository = $orderRepository;
         $this->orderCustomerService = $orderCustomerService;
         $this->resultJsonFactory = $resultJsonFactory;
-        $this->accountManagement = $accountManagement;
         $this->customerRepository = $customerRepository;
         $this->emailAddressValidator = $emailAddressValidator;
         $this->authSession = $authSession;
         $this->_logger = $logger;
         $this->escaper = $escaper;
         $this->helperData = $helperData;
+        $this->transportBuilder = $transportBuilder;
+        $this->inlineTranslation = $inlineTranslation;
     }
 
     /**
@@ -125,9 +133,21 @@ class Index extends Action
         $orderId = (int)$request->getPost('order_id');
         $emailAddress = trim((string)$request->getPost('email'));
         $oldEmailAddress = trim((string)$request->getPost('old_email'));
-        $updateCustomerEmailRecord = $request->getPost('update_customer_email');
+        $updateCustomerEmailRecord = (bool) $request->getPost('update_customer_email', false);
         $protectedCode = trim((string)$request->getPost('order_protected_code'));
         $resultJson = $this->resultJsonFactory->create();
+
+        // Check if module is enabled
+        if (!$this->helperData->isSetFlag('general/enabled')) {
+            return $resultJson->setData(
+                [
+                    'error' => true,
+                    'message' => __('This module is currently disabled. Please enable it in Stores > Configuration > MagePal > Edit Order Email.'),
+                    'email' => '',
+                    'ajaxExpired' => false
+                ]
+            );
+        }
 
         if (!$orderId) {
             return $resultJson->setData(
@@ -174,17 +194,31 @@ class Index extends Action
                 {
                     $address->setEmail($emailAddress)->save();
                 }
-            }
 
-            //if update customer email
-            if ($updateCustomerEmailRecord === 1
-                && $order->getCustomerId()
-                && $this->accountManagement->isEmailAvailable($emailAddress)
-            ) {
-                $customer = $this->customerRepository->getById($order->getCustomerId());
-                if ($customer->getId()) {
-                    $customer->setEmail($emailAddress);
-                    $this->customerRepository->save($customer);
+                // Track if customer email was also updated
+                $customerEmailUpdated = false;
+
+                //if update customer email
+                if ($updateCustomerEmailRecord
+                    && $order->getCustomerId()
+                    && $this->isEmailAvailable($emailAddress, $order->getStore()->getWebsiteId())
+                ) {
+                    $customer = $this->customerRepository->getById($order->getCustomerId());
+                    if ($customer->getId()) {
+                        $customer->setEmail($emailAddress);
+                        $this->customerRepository->save($customer);
+                        $customerEmailUpdated = true;
+                    }
+                }
+
+                // Send notification email to the original email address
+                if ($this->helperData->isEmailNotificationEnabled()) {
+                    $this->sendEmailChangeNotification(
+                        $order,
+                        $oldEmailAddress,
+                        $emailAddress,
+                        $customerEmailUpdated
+                    );
                 }
             }
 
@@ -206,6 +240,67 @@ class Index extends Action
                     'ajaxExpired' => false
                 ]
             );
+        }
+    }
+
+    public function isEmailAvailable($customerEmail, $websiteId = null)
+    {
+        try {
+            $this->customerRepository->get($customerEmail, $websiteId);
+            return false;
+        } catch (NoSuchEntityException $e) {
+            return true;
+        }
+    }
+
+    /**
+     * Send email change notification to the original email address
+     *
+     * @param \Magento\Sales\Api\Data\OrderInterface $order
+     * @param string $oldEmail
+     * @param string $newEmail
+     * @param bool $customerEmailUpdated
+     * @return void
+     */
+    protected function sendEmailChangeNotification(
+        \Magento\Sales\Api\Data\OrderInterface $order,
+        $oldEmail,
+        $newEmail,
+        $customerEmailUpdated = false
+    ) {
+        try {
+            $this->inlineTranslation->suspend();
+
+            $storeId = $order->getStoreId();
+            $templateVars = [
+                'order' => $order,
+                'order_data' => [
+                    'customer_name' => $order->getCustomerName()
+                ],
+                'old_email' => $oldEmail,
+                'new_email' => $newEmail,
+                'customer_email_updated' => $customerEmailUpdated ? 'Yes' : '',
+                'store' => $order->getStore()
+            ];
+
+            $transport = $this->transportBuilder
+                ->setTemplateIdentifier($this->helperData->getEmailNotificationTemplate())
+                ->setTemplateOptions(
+                    [
+                        'area' => \Magento\Framework\App\Area::AREA_FRONTEND,
+                        'store' => $storeId
+                    ]
+                )
+                ->setTemplateVars($templateVars)
+                ->setFromByScope($this->helperData->getEmailIdentity(), $storeId)
+                ->addTo($oldEmail, $order->getCustomerName())
+                ->getTransport();
+
+            $transport->sendMessage();
+        } catch (Exception $e) {
+            $this->_logger->critical($e);
+        } finally {
+            $this->inlineTranslation->resume();
         }
     }
 }

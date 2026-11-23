@@ -1,13 +1,25 @@
 1.1.12
 =============
+* ##### New Features:
+    * Added "Email Sender" dropdown in System Configuration to select the "From" address for email notifications
+    * Admin can choose between General, Sales, Support, Custom 1-4, or other configured email identities
+    * Default email identity is set to "General"
+    * Added "Enable Module" flag in System Configuration (General group)
+    * Module enabled by default via `config.xml`
+    * Block hides the edit email UI when the module is disabled
+    * Controller rejects requests when the module is disabled
+    * Added `config.xml` with default values for all system configuration fields
+    * Default: customer email update enabled
+    * Default: email notification enabled
+    * Added email notification when order email address is changed
+    * Notification email sent to the original email address
+    * Email mentions whether the customer account record was also updated
+    * Added `email_notification` system config group with enabled flag and template selector
+
 * ##### Security Fixes:
     * Added CSRF form key validation in controller
     * Added hidden form key field in email template
-    * Cast `order_id` input to integer
-    * Cast `email` and `old_email` inputs to string and trimmed
-    * Used strict equality (`===`) for email comparison
-    * Replaced raw exception message leakage with generic error message and log error
-    * Replaced jQuery `.html()` with `.text()` to prevent XSS
+    * Replaced raw exception message leakage with generic error message
 
 1.1.11
 =============

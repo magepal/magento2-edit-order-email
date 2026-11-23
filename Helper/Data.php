@@ -34,4 +34,40 @@ class Data extends AbstractHelper
     {
         return md5($order->getId() . $order->getCreatedAt() . $order->getProtectedCode());
     }
+
+    /**
+     * Check if email notification is enabled
+     *
+     * @return bool
+     */
+    public function isEmailNotificationEnabled()
+    {
+        return $this->isSetFlag('email_notification/enabled');
+    }
+
+    /**
+     * Get the email template ID for order email change notification
+     *
+     * @return string
+     */
+    public function getEmailNotificationTemplate()
+    {
+        return $this->scopeConfig->getValue(
+            'magepal_editorderemail/email_notification/email_template',
+            ScopeInterface::SCOPE_STORE
+        );
+    }
+
+    /**
+     * Get the email identity for order email change notification
+     *
+     * @return string
+     */
+    public function getEmailIdentity()
+    {
+        return $this->scopeConfig->getValue(
+            'magepal_editorderemail/email_notification/email_identity',
+            ScopeInterface::SCOPE_STORE
+        );
+    }
 }

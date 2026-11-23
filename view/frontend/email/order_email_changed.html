@@ -1,0 +1,47 @@
+<!--
+/**
+ * Copyright © MagePal LLC. All rights reserved.
+ * See COPYING.txt for license details.
+ * https://www.magepal.com | support@magepal.com
+ */
+-->
+<!--@subject {{trans "Your %store_name Order Email Address Has Changed" store_name=$store.frontend_name}} @-->
+<!--@vars {
+"var order_data.customer_name":"Customer Name",
+"var order.increment_id":"Order Id",
+"var old_email":"Old Email Address",
+"var new_email":"New Email Address",
+"var customer_email_updated":"Customer Account Updated (Yes/No)",
+"var store.frontend_name":"Store Frontend Name",
+"var store_email":"Store Email",
+"var store_phone":"Store Phone",
+"var store_hours":"Store Hours"
+} @-->
+{{template config_path="design/email/header_template"}}
+
+<table>
+    <tr class="email-intro">
+        <td>
+            <p class="greeting">{{trans "%name," name=$order_data.customer_name}}</p>
+            <p>
+                {{trans
+                    "The email address for your order #%increment_id has been changed."
+                    increment_id=$order.increment_id
+                    |raw}}
+            </p>
+            <p>{{trans 'The email address was changed from <strong>%old_email</strong> to <strong>%new_email</strong>.' old_email=$old_email new_email=$new_email |raw}}</p>
+            {{depend customer_email_updated}}
+            <p>{{trans 'Your customer account email address has also been updated to match the new order email address.' |raw}}</p>
+            {{/depend}}
+            <p>{{trans 'If you did not authorize this change, please contact us immediately.' |raw}}</p>
+            <p>
+                {{trans 'You can email us at <a href="mailto:%store_email">%store_email</a>' store_email=$store_email |raw}}{{depend store_phone}} {{trans 'or call us at <a href="tel:%store_phone">%store_phone</a>' store_phone=$store_phone |raw}}{{/depend}}.
+                {{depend store_hours}}
+                    {{trans 'Our hours are <span class="no-link">%store_hours</span>.' store_hours=$store_hours |raw}}
+                {{/depend}}
+            </p>
+        </td>
+    </tr>
+</table>
+
+{{template config_path="design/email/footer_template"}}
